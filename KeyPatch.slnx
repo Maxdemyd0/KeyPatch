@@ -1,3 +1,5 @@
 <Solution>
+  <Project Path="KeyPatch.Core/KeyPatch.Core.csproj" />
+  <Project Path="KeyPatch.Windows/KeyPatch.Windows.csproj" />
   <Project Path="KeyPatch/KeyPatch.csproj" />
 </Solution>

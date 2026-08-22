@@ -14,13 +14,19 @@
     <None Remove="Assets\icon.ico" />
     <None Remove="Assets\icon.png" />
     <None Remove="Assets\icon.svg" />
+    <None Remove="Assets\discord.png" />
   </ItemGroup>
 
   <ItemGroup>
     <Resource Include="Assets\icon.ico" />
     <Resource Include="Assets\icon.png" />
     <Resource Include="Assets\icon.svg" />
+    <Resource Include="Assets\discord.png" />
   </ItemGroup>
 
+  <ItemGroup>
+    <ProjectReference Include="..\KeyPatch.Core\KeyPatch.Core.csproj" />
+    <ProjectReference Include="..\KeyPatch.Windows\KeyPatch.Windows.csproj" />
+  </ItemGroup>
 
 </Project>

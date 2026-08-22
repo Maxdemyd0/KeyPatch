@@ -6,6 +6,8 @@ using Drawing = System.Drawing;
 using WinForms = System.Windows.Forms;
 using Wpf = System.Windows;
 using WpfResources = System.Windows.Resources;
+using KeyPatch.Windows.Hooks;
+using KeyPatch.Windows.Input;
 
 namespace KeyPatch;
 
@@ -35,7 +37,7 @@ public partial class App : Wpf.Application
         CreateTrayIcon();
 
         // Start keyboard hook service using a snapshot function to obtain corrections
-        _keyboardHookService = new KeyboardHookService(() => window.GetCorrectionsSnapshot());
+        _keyboardHookService = CreateKeyboardHookService(window);
         try
         {
             _keyboardHookService.Start();
@@ -118,7 +120,7 @@ public partial class App : Wpf.Application
                     {
                         try
                         {
-                            _keyboardHookService = new KeyboardHookService(() => ((MainWindow)MainWindow!).GetCorrectionsSnapshot());
+                            _keyboardHookService = CreateKeyboardHookService((MainWindow)MainWindow!);
                             _keyboardHookService.Start();
                         }
                         catch
@@ -185,6 +187,12 @@ public partial class App : Wpf.Application
         menu.Items.Add(exitItem);
 
         return menu;
+    }
+
+    private static KeyboardHookService CreateKeyboardHookService(MainWindow window)
+    {
+        return new KeyboardHookService(
+            window.GetCorrectionsSnapshot);
     }
 
     private static Drawing.Icon LoadTrayIcon()

@@ -1,10 +1,14 @@
 ﻿using System.Collections.ObjectModel;
 using System.IO;
-using System.Text.Json;
+using System.ComponentModel;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Media.Imaging;
 
 using WpfMessageBox = System.Windows.MessageBox;
+using KeyPatch.Core.Models;
+using KeyPatch.Core.Storage;
+using KeyPatch.Windows.Authentication;
 
 using WpfMessageBoxButton = System.Windows.MessageBoxButton;
 using WpfMessageBoxImage = System.Windows.MessageBoxImage;
@@ -17,22 +21,30 @@ public partial class MainWindow : Window
 {
     private readonly ObservableCollection<CorrectionEntry> _corrections = new();
 
-    private readonly string _dataDirectory;
-
-    private readonly string _correctionsFile;
+    private readonly JsonCorrectionStore _correctionStore;
+    private readonly DiscordAuthService _discordAuthService;
+    private readonly CancellationTokenSource _discordAuthCancellation = new();
 
     public MainWindow()
     {
         InitializeComponent();
 
-        _dataDirectory = Path.Combine(
+        string discordClientId =
+            Environment.GetEnvironmentVariable("KEYPATCH_DISCORD_CLIENT_ID") ?? string.Empty;
+        _discordAuthService = new DiscordAuthService(discordClientId);
+        if (string.IsNullOrWhiteSpace(discordClientId))
+        {
+            DiscordStatusText.Text = "Set KEYPATCH_DISCORD_CLIENT_ID to configure sign-in.";
+        }
+
+
+        string dataDirectory = Path.Combine(
             Environment.GetFolderPath(
                 Environment.SpecialFolder.ApplicationData),
             "KeyPatch");
 
-        _correctionsFile = Path.Combine(
-            _dataDirectory,
-            "corrections.json");
+        _correctionStore = new JsonCorrectionStore(
+            Path.Combine(dataDirectory, "corrections.json"));
 
         CorrectionsGrid.ItemsSource = _corrections;
 
@@ -42,29 +54,30 @@ public partial class MainWindow : Window
     // Provide a thread-safe snapshot of the current corrections for background services.
     public List<CorrectionEntry> GetCorrectionsSnapshot()
     {
-        // Return a copy to avoid threading issues with the ObservableCollection.
-        lock (_corrections)
+        if (!Dispatcher.CheckAccess())
         {
-            return _corrections.ToList();
+            return Dispatcher.Invoke(GetCorrectionsSnapshot);
         }
+
+        return _corrections
+            .Select(CloneCorrection)
+            .ToList();
     }
 
     private void LoadCorrections()
     {
         try
         {
-            Directory.CreateDirectory(_dataDirectory);
-
-            if (!File.Exists(_correctionsFile))
+            if (!_correctionStore.Exists)
             {
-                _corrections.Add(new CorrectionEntry
+                AddCorrection(new CorrectionEntry
                 {
                     Typed = "tgyhte",
                     Replacement = "the",
                     IsEnabled = true
                 });
 
-                _corrections.Add(new CorrectionEntry
+                AddCorrection(new CorrectionEntry
                 {
                     Typed = "adn",
                     Replacement = "and",
@@ -75,10 +88,8 @@ public partial class MainWindow : Window
                 return;
             }
 
-            string json = File.ReadAllText(_correctionsFile);
-
             List<CorrectionEntry>? loadedCorrections =
-                JsonSerializer.Deserialize<List<CorrectionEntry>>(json);
+                _correctionStore.Load();
 
             if (loadedCorrections is null)
             {
@@ -87,7 +98,7 @@ public partial class MainWindow : Window
 
             foreach (CorrectionEntry correction in loadedCorrections)
             {
-                _corrections.Add(correction);
+                AddCorrection(correction);
             }
 
             SetStatus($"Loaded {_corrections.Count} corrections");
@@ -106,18 +117,8 @@ public partial class MainWindow : Window
     {
         try
         {
-            Directory.CreateDirectory(_dataDirectory);
-
-            JsonSerializerOptions options = new()
-            {
-                WriteIndented = true
-            };
-
-            string json = JsonSerializer.Serialize(
-                _corrections.ToList(),
-                options);
-
-            File.WriteAllText(_correctionsFile, json);
+            _correctionStore.Save(
+                _corrections.Select(CloneCorrection));
 
             SetStatus("Saved");
         }
@@ -167,7 +168,7 @@ public partial class MainWindow : Window
             return;
         }
 
-        _corrections.Add(new CorrectionEntry
+        AddCorrection(new CorrectionEntry
         {
             Typed = typed,
             Replacement = replacement,
@@ -243,6 +244,7 @@ public partial class MainWindow : Window
             return;
         }
 
+        selected.PropertyChanged -= Correction_PropertyChanged;
         _corrections.Remove(selected);
 
         ClearEditor();
@@ -272,6 +274,34 @@ public partial class MainWindow : Window
         TypedTextBox.Focus();
     }
 
+
+    private void AddCorrection(CorrectionEntry correction)
+    {
+        correction.PropertyChanged += Correction_PropertyChanged;
+        _corrections.Add(correction);
+    }
+
+    private void Correction_PropertyChanged(
+        object? sender,
+        PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName == nameof(CorrectionEntry.IsEnabled))
+        {
+            SaveCorrections();
+        }
+    }
+
+    private static CorrectionEntry CloneCorrection(
+        CorrectionEntry correction)
+    {
+        return new CorrectionEntry
+        {
+            Typed = correction.Typed,
+            Replacement = correction.Replacement,
+            IsEnabled = correction.IsEnabled
+        };
+    }
+
     private void SetStatus(string message)
     {
         // Try to update the status text on the UI thread and be resilient
@@ -297,8 +327,52 @@ public partial class MainWindow : Window
         Dispatcher.BeginInvoke((Action)update);
     }
 
+    private async void DiscordAuthButton_Click(object sender, RoutedEventArgs e)
+    {
+        DiscordAuthButton.IsEnabled = false;
+        DiscordStatusText.Text = "Finish signing in through your browser.";
+
+        try
+        {
+            DiscordUser user = await _discordAuthService.SignInAsync(
+                _discordAuthCancellation.Token);
+            DiscordDisplayName.Text = user.DisplayName;
+            DiscordUsernameText.Text = $"@{user.Username}";
+            DiscordAvatarImage.Source = new BitmapImage(new Uri(user.AvatarUrl!));
+            DiscordProfilePanel.Visibility = Visibility.Visible;
+            DiscordStatusText.Text = "Signed in";
+            DiscordAuthButton.Visibility = Visibility.Collapsed;
+            DiscordLogoutButton.Visibility = Visibility.Visible;
+        }
+        catch (OperationCanceledException)
+        {
+            DiscordStatusText.Text = "Sign-in cancelled.";
+            DiscordAuthButton.IsEnabled = true;
+        }
+        catch (Exception exception)
+        {
+            DiscordStatusText.Text = exception.Message;
+            DiscordAuthButton.IsEnabled = true;
+        }
+    }
+
+    private void DiscordLogoutButton_Click(object sender, RoutedEventArgs e)
+    {
+        DiscordAvatarImage.Source = null;
+        DiscordDisplayName.Text = string.Empty;
+        DiscordUsernameText.Text = string.Empty;
+        DiscordProfilePanel.Visibility = Visibility.Collapsed;
+        DiscordStatusText.Text = "Signed out";
+        DiscordLogoutButton.Visibility = Visibility.Collapsed;
+        DiscordAuthButton.Visibility = Visibility.Visible;
+        DiscordAuthButton.IsEnabled = true;
+    }
+
     protected override void OnClosed(EventArgs e)
     {
+        _discordAuthCancellation.Cancel();
+        _discordAuthCancellation.Dispose();
+        _discordAuthService.Dispose();
         SaveCorrections();
         base.OnClosed(e);
     }

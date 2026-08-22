@@ -6,6 +6,7 @@ using System.Runtime.InteropServices;
 using System.Threading;
 using KeyPatch.Core.Models;
 using KeyPatch.Windows.Input;
+using KeyPatch.Windows.Spelling;
 
 namespace KeyPatch.Windows.Hooks;
 
@@ -20,11 +21,15 @@ public sealed class KeyboardHookService : IDisposable
     private static readonly HashSet<char> WordDelimiters = new(" \t\r\n.,!?:;\"'()[]{}<>-_/\\".ToCharArray());
 
     private readonly Func<List<CorrectionEntry>> _getCorrectionsSnapshot;
+    private readonly Func<string, string?>? _getAutomaticSuggestion;
     private readonly CancellationTokenSource _cts = new();
 
-    public KeyboardHookService(Func<List<CorrectionEntry>> getCorrectionsSnapshot)
+    public KeyboardHookService(
+        Func<List<CorrectionEntry>> getCorrectionsSnapshot,
+        Func<string, string?>? getAutomaticSuggestion = null)
     {
         _getCorrectionsSnapshot = getCorrectionsSnapshot ?? throw new ArgumentNullException(nameof(getCorrectionsSnapshot));
+        _getAutomaticSuggestion = getAutomaticSuggestion;
         _proc = HookCallback;
     }
 
@@ -186,7 +191,14 @@ public sealed class KeyboardHookService : IDisposable
                 }
             }
 
-            if (match is null)
+            string? replacement = match?.Replacement;
+            if (replacement is null)
+            {
+                replacement = _getAutomaticSuggestion?.Invoke(typedWord) ??
+                    WindowsSpellChecker.GetConservativeSuggestion(typedWord);
+            }
+
+            if (replacement is null)
             {
                 Interlocked.Exchange(ref _injectionGuard, 1);
                 try
@@ -201,7 +213,7 @@ public sealed class KeyboardHookService : IDisposable
                 return;
             }
 
-            string replacement = PreserveCapitalization(typedWord, match.Replacement);
+            replacement = PreserveCapitalization(typedWord, replacement);
 
             await Task.Run(() =>
             {

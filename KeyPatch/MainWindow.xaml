@@ -3,9 +3,9 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         Title="KeyPatch"
         Icon="Assets/icon.ico"
-        Width="820"
+        Width="1040"
         Height="520"
-        MinWidth="680"
+        MinWidth="900"
         MinHeight="420"
         WindowStartupLocation="CenterScreen"
         Background="#1E1E1E">
@@ -522,7 +522,68 @@
             BorderBrush="{StaticResource BorderBrushCustom}"
             BorderThickness="1">
 
-        <Grid Margin="24">
+        <Grid>
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="220"/>
+                <ColumnDefinition Width="1"/>
+                <ColumnDefinition Width="*"/>
+            </Grid.ColumnDefinitions>
+
+            <Border Grid.Column="0" Background="#202024" Padding="18">
+                <Grid>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="24"/>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="*"/>
+                        <RowDefinition Height="Auto"/>
+                    </Grid.RowDefinitions>
+
+                    <TextBlock Text="KEYPATCH" FontSize="13" FontWeight="Bold"
+                               Foreground="{StaticResource AccentBrush}"/>
+
+                    <StackPanel Grid.Row="2">
+                        <TextBlock Text="Corrections" FontSize="15" FontWeight="SemiBold"/>
+                        <TextBlock Text="Discord account" Margin="0,22,0,8"
+                                   FontSize="12" Foreground="{StaticResource MutedTextBrush}"/>
+                        <StackPanel x:Name="DiscordProfilePanel" Orientation="Horizontal"
+                                    Visibility="Collapsed">
+                            <Border Width="34" Height="34" CornerRadius="17" ClipToBounds="True"
+                                    Background="#36363C" Margin="0,0,9,0">
+                                <Image x:Name="DiscordAvatarImage" Stretch="UniformToFill"/>
+                            </Border>
+                            <StackPanel VerticalAlignment="Center">
+                                <TextBlock x:Name="DiscordDisplayName" FontSize="14"
+                                           FontWeight="SemiBold" TextWrapping="Wrap"/>
+                                <TextBlock x:Name="DiscordUsernameText" FontSize="11"
+                                           Foreground="{StaticResource MutedTextBrush}"/>
+                            </StackPanel>
+                        </StackPanel>
+                        <TextBlock x:Name="DiscordStatusText" Text="Connect your Discord identity"
+                                   Margin="0,4,0,0" FontSize="11" TextWrapping="Wrap"
+                                   Foreground="{StaticResource MutedTextBrush}"/>
+                    </StackPanel>
+
+                    <Grid Grid.Row="4">
+                        <Button x:Name="DiscordAuthButton" Width="44" Height="44"
+                                ToolTip="Sign in with Discord" Padding="0"
+                                Background="Transparent" BorderThickness="0" Cursor="Hand"
+                                Click="DiscordAuthButton_Click">
+                            <Image Source="Assets/discord.png" Stretch="Uniform"/>
+                        </Button>
+
+                        <Button x:Name="DiscordLogoutButton" Content="Log out"
+                                Visibility="Collapsed" Padding="12,9"
+                                Background="#333337" Foreground="#F1F1F1"
+                                BorderBrush="#555555" Cursor="Hand"
+                                Click="DiscordLogoutButton_Click"/>
+                    </Grid>
+                </Grid>
+            </Border>
+
+            <Border Grid.Column="1" Background="{StaticResource BorderBrushCustom}"/>
+
+            <Grid Grid.Column="2" Margin="24">
 
             <Grid.RowDefinitions>
                 <RowDefinition Height="Auto"/>
@@ -658,6 +719,7 @@
 
             </Grid>
 
+            </Grid>
         </Grid>
 
     </Border>
